@@ -1,26 +1,42 @@
-# SIP Connect — fournisseur d'appels SIP pour Android
+# SIP Connect — Android Telecom proof of concept
 
-Objectif : tester une vraie intégration d'un compte SIP dans Android Telecom et, si le Samsung Galaxy A41 l'accepte, dans le composeur Samsung comme méthode d'appel distincte de la SIM.
+Objectif : tester une vraie entrée « fournisseur d'appels » dans Android Telecom sur le Samsung Galaxy A41 (Android 12 / One UI 4.1), puis connecter ce fournisseur à un moteur SIP.
 
-Appareil cible : Samsung Galaxy A41 (SM-A415F), Android 12 / One UI 4.1, sans root.
+## Diagnostic appareil
 
-Compte SIP cible : `0693647004@sip.linphone.org`. Le mot de passe sera saisi uniquement dans l'application sur le téléphone.
+- Linphone 6.3.0-alpha a bien un TelecomConnectionService et un TelecomRedirectionService.
+- Le compte de ce service est enregistré avec CAPABILITY_CONNECTION_MANAGER et le schéma sip:.
+- Le Galaxy A41 affiche ce compte dans dumpsys telecom, mais pas dans Téléphone > Paramètres > Comptes d'appel.
+- Linphone détient le rôle Android CALL_REDIRECTION, ce qui ne transforme pas le compte en fournisseur d'appels sélectionnable.
+- Le compte Jetpack de Linphone est SELF_MANAGED avec le schéma tel:; il reste distinct du fournisseur d'appels recherché.
 
-## Diagnostic
+## Correction importante
 
-Linphone 6.3.0-alpha a bien enregistré un service Telecom, mais avec `CAPABILITY_CONNECTION_MANAGER` et le schéma `sip`. Il n'apparaît pas dans Téléphone Samsung > Paramètres > Comptes d'appel. Le rôle de redirection est actif, mais la redirection n'est pas une deuxième ligne.
+La documentation Android publique expose bien PhoneAccount.CAPABILITY_CALL_PROVIDER (valeur 2). La note précédente du dépôt qui disait que cette constante était cachée était incorrecte. C'est CAPABILITY_SIM_SUBSCRIPTION qui est réservé au framework pour représenter une SIM intégrée. Voir la documentation officielle Android et le code AOSP référencés dans TECHNICAL-NOTES.md.
 
-## Solution à tester
+## Prototype ajouté
 
-La piste correcte est un `ConnectionService` système géré avec un `PhoneAccount` utilisant `CAPABILITY_CALL_PROVIDER` (constante publique Android) et le schéma `tel`. Ce modèle est prévu par Android pour intégrer des appels VoIP à l'application Téléphone et à son interface d'appel.
+L'application de test SIP Connect (test) enregistre un PhoneAccount avec :
+- CAPABILITY_CALL_PROVIDER
+- le schéma tel:
+- un ConnectionService Android déclaré dans le manifeste.
 
-Le développement commencera par un APK minimal sans compte SIP : il vérifiera uniquement si Samsung affiche le fournisseur d'appels. Si le test passe, nous intégrerons le moteur SIP du SDK Linphone pour les appels entrants/sortants.
+Cette première APK sert uniquement à répondre à une question : Samsung Téléphone affiche-t-il un fournisseur d'appels tiers créé avec l'API publique ?
 
-## Important
+Important : ce prototype ne contient pas encore de moteur SIP. Les appels seront volontairement refusés tant que l'étape de connexion SIP n'aura pas été développée et testée. Ne pas l'utiliser pour des appels réels.
 
-- Ce projet ne promet pas encore que Samsung affichera le compte : cela doit être testé sur l'appareil.
-- Aucun mot de passe SIP dans le dépôt ou les journaux CI.
-- Pas de root, pas de modification de la SIM, pas de simple redirection GSM.
-- Aucun appel d'urgence ne doit être routé par ce fournisseur SIP.
+## Compilation
 
-Voir [TECHNICAL-NOTES.md](TECHNICAL-NOTES.md) pour le diagnostic et l'architecture détaillée.
+GitHub Actions compile l'APK de débogage. Dans le dépôt : onglet Actions > « Build SIP Connect proof of concept » > dernier workflow réussi > Artifacts.
+
+## Étapes après le test sur le téléphone
+
+1. Installer l'APK de preuve de concept.
+2. Appuyer sur « Enregistrer le compte d'appel de test ».
+3. Vérifier si « SIP Connect (test) » apparaît dans les comptes d'appel Samsung.
+4. Si oui, intégrer le moteur Linphone SDK et implémenter les appels entrants/sortants dans le cycle de vie Telecom.
+5. Si non, analyser le filtrage Samsung : une application ordinaire ne peut pas garantir de contourner une liste d'autorisation OEM.
+
+## Sécurité
+
+Ne jamais placer le mot de passe SIP dans GitHub, les journaux CI ou les sources. Saisir les identifiants uniquement sur le téléphone.
